@@ -13,9 +13,9 @@ fi
 
 source "${ZINIT_HOME}/zinit.zsh"
 
-source /home/Kieran/Customizations/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-source /home/Kieran/Customizations/zsh-autocomplete/zsh-autocomplete.plugin.zsh
-source /home/Kieran/Customizations/zsh-autosuggestions/zsh-autosuggestions.zsh
+source ${HOME}/Customizations/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+source ${HOME}/Customizations/zsh-autocomplete/zsh-autocomplete.plugin.zsh
+source ${HOME}/Customizations/zsh-autosuggestions/zsh-autosuggestions.zsh
 
 # The following lines were added by compinstall
 
@@ -42,4 +42,4 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 export LUA_PATH='/usr/share/lua/5.4/?.lua;/usr/local/share/lua/5.4/?.lua;/usr/local/share/lua/5.4/?/init.lua;/usr/share/lua/5.4/?/init.lua;/usr/local/lib/lua/5.4/?.lua;/usr/local/lib/lua/5.4/?/init.lua;/usr/lib/lua/5.4/?.lua;/usr/lib/lua/5.4/?/init.lua;./?.lua;./?/init.lua;/home/Kieran/.luarocks/share/lua/5.4/?.lua;/home/Kieran/.luarocks/share/lua/5.4/?/init.lua'
 export LUA_CPATH='/usr/local/lib/lua/5.4/?.so;/usr/lib/lua/5.4/?.so;/usr/local/lib/lua/5.4/loadall.so;/usr/lib/lua/5.4/loadall.so;./?.so;/home/Kieran/.luarocks/lib/lua/5.4/?.so'
-export PATH='/home/Kieran/.luarocks/bin:/home/Kieran/.nvm/versions/node/v22.13.1/bin:/home/Kieran/.local/share/zinit/polaris/bin:/home/Kieran/.elan/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/var/lib/flatpak/exports/bin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/Kieran/.local/share/JetBrains/Toolbox/scripts:/home/Kieran/.fzf/bin:/home/Kieran/.spicetify'
+export PATH='/home/kieran/.luarocks/bin:/home/kieran/.nvm/versions/node/v22.13.1/bin:/home/kieran/.local/share/zinit/polaris/bin:/home/kieran/.elan/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/var/lib/flatpak/exports/bin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/kieran/.local/share/JetBrains/Toolbox/scripts:/home/kieran/.fzf/bin:/home/kieran/.spicetify'

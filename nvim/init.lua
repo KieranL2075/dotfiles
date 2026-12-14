@@ -13,6 +13,8 @@ vim.cmd('source'..currentDir..'setup.vim')
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 
+vim.cmd("cnoreabbrev W w")
+
 vim.o.foldmethod = "indent"
 vim.g.have_nerd_font = true
 -- Make line numbers default
@@ -32,6 +34,10 @@ vim.schedule(function()
 end)
 -- Enable break indent
 vim.opt.breakindent = true
+vim.opt.expandtab = true
+vim.opt.shiftwidth = 4
+vim.opt.tabstop = 4
+
 vim.opt.cindent = true
 -- Save undo history
 vim.opt.undofile = true
@@ -86,6 +92,7 @@ vim.opt.softtabstop = 4 -- Default soft tab stop (in spaces)
 -- Clear highlights on search when pressing <Esc> in normal mode
 --  See `:help hlsearch`
 
+vim.keymap.set("n", "U", "<C-r>", { desc = "Redo" })
 vim.keymap.set("n", "-", "<cmd>foldclose<CR>", { desc = "Close fold" })
 vim.keymap.set("n", "=", "<cmd>foldopen<CR>", { desc = "Open fold" })
 vim.keymap.set("n", "_", "zM", { desc = "Close all folds" })
@@ -96,6 +103,8 @@ vim.keymap.set("i", "jj", "<Esc>")
 vim.keymap.set("i", "kk", "<Esc>")
 vim.keymap.set("n", "J", "Lzz")
 vim.keymap.set("n", "K", "Hzz")
+vim.keymap.set("n", "j", "jzz")
+vim.keymap.set("n", "k", "kzz")
 vim.keymap.set("n", "H", "0")
 vim.keymap.set("n", "L", "$")
 vim.keymap.set("v", "H", "0")
@@ -169,6 +178,9 @@ vim.keymap.set("n", "I", function()
 		vim.api.nvim_win_set_cursor(0, { current_cursor[1], current_cursor[2] + #leading_tabs })
 	end
 end)
+-- If the DAP UI specifically is highlighting the active debug line too dark:
+vim.api.nvim_set_hl(0, "DapStoppedLine", { bg = "#2e62c4", ctermbg = 238 })
+vim.api.nvim_set_hl(0, "DapStopped", { bg = "#2e62c4", ctermbg = 238 })
 
 vim.keymap.set("n", "i", "i")
 vim.keymap.set("n", "<leader>F", vim.diagnostic.setloclist, { desc = "Open diagnostic [Q]uickfix list" })
@@ -181,7 +193,8 @@ vim.keymap.set("n", "<leader>F", vim.diagnostic.setloclist, { desc = "Open diagn
 -- or just use <C-\><C-n> to exit terminal mode
 vim.keymap.set("t", "<Esc><Esc>", "<C-\\><C-n>", { desc = "Exit terminal mode" })
 
-vim.keymap.set("n", "<leader>q", ":split term://$SHELL<CR>", { desc = "Split Terminal horizontally" })
+vim.keymap.set("n", "<leader>q", ":split term://$SHELL<CR>i", { desc = "Split Terminal horizontally" })
+vim.keymap.set("n", "<leader>Q", ":vsplit term://$SHELL<CR>i", { desc = "Split Terminal horizontally" })
 
 vim.keymap.set("n", "<C-s>", ":vsplit<CR>", { desc = "Duplicate Window into Virtical split" })
 -- TIP: Disable arrow keys in normal mode
@@ -218,16 +231,167 @@ vim.api.nvim_create_autocmd("TextYankPost", {
 	end,
 })
 vim.api.nvim_create_autocmd("VimLeavePre", {
-	command = "silent !rm -f ~/.local/state/nvim/swap/*.swp",
+	callback = function()
+		vim.cmd("silent !rm -f ~/.local/state/nvim/swap/*.swp")
+		if vim.bo.filetype == "gitcommit" then
+			return
+		end
+		vim.cmd("mksession! .session.vim")
+	end,
 })
 
-local lazy_dir = vim.fn.expand("~/dotfiles/nvim/lazy/")
--- Lazy.nvim setup
+-- vim.api.nvim_create_autocmd("VimEnter", {
+-- 	callback = function()
+-- 		local session_file = ".session.vim"
+--
+-- 		-- Check if a session file exists in the current directory
+-- 		if vim.fn.filereadable(session_file) == 1 then
+-- 			-- Case 1: Opened with `nvim` (0 args) and session exists
+-- 			if vim.fn.argc() == 0 then
+-- 				vim.cmd("source " .. session_file)
+--
+-- 			-- Case 2: Opened with `nvim .` (1 arg, and it's a directory)
+-- 			elseif vim.fn.argc() == 1 and vim.fn.isdirectory(vim.fn.argv(0)) == 1 then
+-- 				local target_dir = vim.fn.argv(0)
+-- 				vim.cmd("cd " .. target_dir)
+-- 				vim.cmd("source " .. session_file)
+-- 			end
+-- 		end
+-- 	end,
+-- })
 --
 
--- Using dofile (executes the file)
+-- ============================================================================
+-- TABS
+-- ============================================================================
+local tab_menu_win = nil
+local tab_menu_buf = nil
+local tab_items = {}
+local selected_idx = 1
+
+local function get_tab_label(tabnr)
+	local win = vim.api.nvim_tabpage_get_win(tabnr)
+	local buf = vim.api.nvim_win_get_buf(win)
+	local name = vim.api.nvim_buf_get_name(buf)
+	local short = name == "" and "[No Name]" or vim.fn.fnamemodify(name, ":t")
+	local mod = vim.bo[buf].modified and " [+]" or ""
+	return string.format("Tab %d: %s%s", tabnr, short, mod)
+end
+
+local function close_tab_menu()
+	if tab_menu_win and vim.api.nvim_win_is_valid(tab_menu_win) then
+		vim.api.nvim_win_close(tab_menu_win, true)
+	end
+	if tab_menu_buf and vim.api.nvim_buf_is_valid(tab_menu_buf) then
+		vim.api.nvim_buf_delete(tab_menu_buf, { force = true })
+	end
+	tab_menu_win = nil
+	tab_menu_buf = nil
+end
+
+local function render_tab_menu()
+	if not tab_menu_buf or not vim.api.nvim_buf_is_valid(tab_menu_buf) then
+		return
+	end
+	local lines = {}
+	for i, item in ipairs(tab_items) do
+		local prefix = (i == selected_idx) and "▶ " or "  "
+		table.insert(lines, prefix .. item.label)
+	end
+	vim.bo[tab_menu_buf].modifiable = true
+	vim.api.nvim_buf_set_lines(tab_menu_buf, 0, -1, false, lines)
+	vim.bo[tab_menu_buf].modifiable = false
+
+	if tab_menu_win and vim.api.nvim_win_is_valid(tab_menu_win) then
+		vim.api.nvim_win_set_cursor(tab_menu_win, { selected_idx, 0 })
+	end
+end
+
+local function cycle_tab_menu(delta)
+	if #tab_items == 0 then
+		return
+	end
+	selected_idx = ((selected_idx - 1 + delta) % #tab_items) + 1
+	render_tab_menu()
+end
+
+local function confirm_tab_menu()
+	local chosen = tab_items[selected_idx]
+	close_tab_menu()
+	if chosen and vim.api.nvim_tabpage_is_valid(chosen.tabnr) then
+		vim.api.nvim_set_current_tabpage(chosen.tabnr)
+	end
+end
+
+local function open_or_cycle_tabs()
+	if tab_menu_win and vim.api.nvim_win_is_valid(tab_menu_win) then
+		cycle_tab_menu(1)
+		return
+	end
+
+	tab_items = {}
+	local current_tab = vim.api.nvim_get_current_tabpage()
+	selected_idx = 1
+
+	for idx, tabnr in ipairs(vim.api.nvim_list_tabpages()) do
+		table.insert(tab_items, { tabnr = tabnr, label = get_tab_label(tabnr) })
+		if tabnr == current_tab then
+			selected_idx = idx
+		end
+	end
+
+	if #tab_items > 1 then
+		selected_idx = (selected_idx % #tab_items) + 1
+	end
+
+	local width = 36
+	for _, item in ipairs(tab_items) do
+		width = math.max(width, #item.label + 6)
+	end
+	local height = #tab_items
+
+	tab_menu_buf = vim.api.nvim_create_buf(false, true)
+	vim.bo[tab_menu_buf].bufhidden = "wipe"
+	vim.bo[tab_menu_buf].filetype = "TabSwitcher"
+
+	tab_menu_win = vim.api.nvim_open_win(tab_menu_buf, true, {
+		relative = "editor",
+		row = math.floor((vim.o.lines - height) / 2),
+		col = math.floor((vim.o.columns - width) / 2),
+		width = width,
+		height = height,
+		style = "minimal",
+		border = "rounded",
+		title = " Tabs (<Tab> cycle, <CR> open) ",
+		title_pos = "center",
+	})
+
+	local opts = { buffer = tab_menu_buf, silent = true, nowait = true }
+	vim.keymap.set("n", "<Tab>", function()
+		cycle_tab_menu(1)
+	end, opts)
+	vim.keymap.set("n", "<S-Tab>", function()
+		cycle_tab_menu(-1)
+	end, opts)
+	vim.keymap.set("n", "<CR>", confirm_tab_menu, opts)
+	vim.keymap.set("n", "<Esc>", close_tab_menu, opts)
+	vim.keymap.set("n", "q", close_tab_menu, opts)
+
+	render_tab_menu()
+end
+
+vim.keymap.set({ "n", "i", "t" }, "<C-Tab>", function()
+	if vim.fn.mode() == "t" then
+		vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-\\><C-n>", true, false, true), "n", false)
+	end
+	open_or_cycle_tabs()
+end, { desc = "Open/cycle tab switcher menu" })
+
+-- ============================================================================
+-- LAZY
+-- ============================================================================
+
+local lazy_dir = vim.fn.expand("~/dotfiles/nvim/lua/")
+
 dofile(vim.fn.expand(lazy_dir .. "lazy.lua"))
 -- require(lazy_dir.."lazy.lua")
-
--- The line beneath this is called `modeline`. See `:help modeline`
--- vim: ts=2 sts=2 sw=2 et
